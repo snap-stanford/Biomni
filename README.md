@@ -392,6 +392,8 @@ Let’s build it together.
 
 **[Biomni 101](./tutorials/biomni_101.ipynb)** - Basic concepts and first steps
 
+For live clinical trial lookups in MCP-connected biomedical workflows, see [ClinicalTrials.gov Biotech Studies MCP](https://mcpstamp.com/free-servers/clinicaltrials-gov-biotech-studies-mcp/) (free, zero API key).
+
 More to come!
 
 ## 🌐 Web Interface
