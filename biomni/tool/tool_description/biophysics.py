@@ -80,4 +80,104 @@ description = [
             }
         ],
     },
+    {
+        "description": "Computes biological electron-transfer rates via nonadiabatic Marcus theory and Page-Moser-Dutton tunneling with detailed-balance diagnostics.",
+        "name": "compute_marcus_electron_transfer_rates",
+        "optional_parameters": [
+            {
+                "default": None,
+                "description": "Electronic coupling matrix element V_DA in eV for nonadiabatic Marcus rate",
+                "name": "coupling_ev",
+                "type": "float",
+            },
+            {
+                "default": None,
+                "description": "Edge-to-edge cofactor distance in Angstroms for Page-Moser-Dutton rate",
+                "name": "edge_distance_angstrom",
+                "type": "float",
+            },
+            {
+                "default": 0.76,
+                "description": "Protein packing density in [0, 1] for Page-Moser-Dutton decay",
+                "name": "packing_density",
+                "type": "float",
+            },
+            {
+                "default": 298.15,
+                "description": "Temperature in Kelvin",
+                "name": "temperature_k",
+                "type": "float",
+            },
+            {
+                "default": "marcus_et_results.json",
+                "description": "Output JSON path for saving structured electron-transfer results",
+                "name": "output_file",
+                "type": "str",
+            },
+        ],
+        "required_parameters": [
+            {
+                "default": None,
+                "description": "Reaction standard free energy change dG0 in eV",
+                "name": "delta_g0_ev",
+                "type": "float",
+            },
+            {
+                "default": None,
+                "description": "Marcus reorganization energy lambda in eV",
+                "name": "reorganization_energy_ev",
+                "type": "float",
+            },
+        ],
+    },
+    {
+        "description": "Solves continuous-time biochemical master equations with Wegscheider thermodynamic cycle-affinity audits, stationary fluxes, absorbing quantum yields, MFPTs, and matrix-exponential transients.",
+        "name": "solve_biochemical_master_equation",
+        "optional_parameters": [
+            {
+                "default": None,
+                "description": "Optional list of N state names",
+                "name": "state_names",
+                "type": "list[str]",
+            },
+            {
+                "default": None,
+                "description": "Optional initial state distribution vector of length N summing to 1",
+                "name": "initial_population",
+                "type": "list[float]",
+            },
+            {
+                "default": None,
+                "description": "Optional absorbing target states (names or indices) for quantum yields and MFPT",
+                "name": "absorbing_targets",
+                "type": "list[str] | list[int]",
+            },
+            {
+                "default": None,
+                "description": "Optional list of time points (in s) for transient matrix-exponential populations",
+                "name": "time_points",
+                "type": "list[float]",
+            },
+            {
+                "default": 298.15,
+                "description": "Temperature in Kelvin",
+                "name": "temperature_k",
+                "type": "float",
+            },
+            {
+                "default": "master_equation_results.json",
+                "description": "Output JSON path for saving structured master-equation diagnostics",
+                "name": "output_file",
+                "type": "str",
+            },
+        ],
+        "required_parameters": [
+            {
+                "default": None,
+                "description": "Square N x N rate matrix K where K[i][j] (i != j) is the rate i -> j in s^-1",
+                "name": "transition_rates",
+                "type": "list[list[float]]",
+            }
+        ],
+    },
 ]
