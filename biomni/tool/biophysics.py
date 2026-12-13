@@ -511,3 +511,354 @@ def analyze_tissue_deformation_flow(image_sequence, output_dir="results", pixel_
     log += f"- Summary statistics: {output_dir}/deformation_summary.npy\n"
 
     return log
+
+
+def compute_marcus_electron_transfer_rates(
+    delta_g0_ev: float,
+    reorganization_energy_ev: float,
+    coupling_ev: float | None = None,
+    edge_distance_angstrom: float | None = None,
+    packing_density: float = 0.76,
+    temperature_k: float = 298.15,
+    output_file: str = "marcus_et_results.json",
+) -> str:
+    """Compute biological electron-transfer rates via Marcus theory and Moser-Dutton tunneling.
+
+    Parameters
+    ----------
+    delta_g0_ev : float
+        Reaction standard free energy change dG0 in eV (negative is exergonic).
+    reorganization_energy_ev : float
+        Marcus reorganization energy lambda in eV (must be > 0).
+    coupling_ev : float | None, optional
+        Electronic coupling matrix element V_DA in eV for nonadiabatic Marcus rate.
+    edge_distance_angstrom : float | None, optional
+        Edge-to-edge cofactor distance R in Angstroms for Page-Moser-Dutton rate.
+    packing_density : float, optional
+        Protein packing density rho in [0, 1] for Page-Moser-Dutton decay (default: 0.76).
+    temperature_k : float, optional
+        Temperature in Kelvin (default: 298.15).
+    output_file : str, optional
+        Path to save JSON output summary (default: "marcus_et_results.json"). Set empty to skip saving.
+
+    Returns
+    -------
+    str
+        Research log summarizing activation barrier, regime, rates, and detailed-balance check.
+
+    """
+    import json
+    import math
+    import os
+
+    if reorganization_energy_ev <= 0.0:
+        raise ValueError("reorganization_energy_ev must be positive")
+    if temperature_k <= 0.0:
+        raise ValueError("temperature_k must be positive")
+    if coupling_ev is None and edge_distance_angstrom is None:
+        raise ValueError("Provide at least one of coupling_ev or edge_distance_angstrom")
+    if edge_distance_angstrom is not None and edge_distance_angstrom < 0.0:
+        raise ValueError("edge_distance_angstrom must be non-negative")
+    if not (0.0 <= packing_density <= 1.0):
+        raise ValueError("packing_density must lie in [0, 1]")
+
+    kb_ev = 8.617333262e-5
+    hbar_ev_s = 6.582119569e-16
+    kbt = kb_ev * temperature_k
+
+    dg_act = ((delta_g0_ev + reorganization_energy_ev) ** 2) / (4.0 * reorganization_energy_ev)
+    if math.isclose(-delta_g0_ev, reorganization_energy_ev, rel_tol=1e-6, abs_tol=1e-9):
+        regime = "activationless"
+    elif -delta_g0_ev > reorganization_energy_ev:
+        regime = "inverted"
+    else:
+        regime = "normal"
+
+    db_ratio = math.exp(-delta_g0_ev / kbt)
+    payload: dict[str, object] = {
+        "delta_g0_ev": float(delta_g0_ev),
+        "reorganization_energy_ev": float(reorganization_energy_ev),
+        "temperature_k": float(temperature_k),
+        "kbt_ev": float(kbt),
+        "activation_free_energy_ev": float(dg_act),
+        "marcus_regime": regime,
+        "detailed_balance_k_fwd_over_k_rev": float(db_ratio),
+    }
+
+    log_lines = [
+        "Marcus & Moser-Dutton Electron Transfer Analysis Log:",
+        "====================================================",
+        f"- dG0 = {delta_g0_ev:.6f} eV, lambda = {reorganization_energy_ev:.6f} eV, T = {temperature_k:.2f} K",
+        f"- Activation free energy dG^dagger = {dg_act:.6f} eV ({regime} regime)",
+        f"- Thermodynamic detailed-balance ratio k_fwd / k_rev = {db_ratio:.6e}",
+    ]
+
+    if coupling_ev is not None:
+        pref = (
+            (2.0 * math.pi / hbar_ev_s) * (coupling_ev**2) / math.sqrt(4.0 * math.pi * reorganization_energy_ev * kbt)
+        )
+        k_marcus_fwd = pref * math.exp(-dg_act / kbt)
+        k_marcus_rev = k_marcus_fwd / db_ratio
+        payload["nonadiabatic_marcus"] = {
+            "coupling_ev": float(coupling_ev),
+            "k_fwd_s_inv": float(k_marcus_fwd),
+            "k_rev_s_inv": float(k_marcus_rev),
+        }
+        log_lines.append(
+            f"- Nonadiabatic Marcus rate (V_DA = {coupling_ev:.3e} eV): "
+            f"k_fwd = {k_marcus_fwd:.6e} s^-1, k_rev = {k_marcus_rev:.6e} s^-1"
+        )
+
+    if edge_distance_angstrom is not None:
+        beta_dec = 1.2 - 0.8 * packing_density
+        log10_k_md = (
+            13.0
+            - beta_dec * (edge_distance_angstrom - 3.6)
+            - 3.1
+            * (298.15 / temperature_k)
+            * ((delta_g0_ev + reorganization_energy_ev) ** 2)
+            / reorganization_energy_ev
+        )
+        k_md_fwd = 10.0**log10_k_md
+        k_md_rev = k_md_fwd / db_ratio
+        payload["moser_dutton"] = {
+            "edge_distance_angstrom": float(edge_distance_angstrom),
+            "packing_density": float(packing_density),
+            "decay_slope_per_angstrom_log10": float(beta_dec),
+            "k_fwd_s_inv": float(k_md_fwd),
+            "k_rev_s_inv": float(k_md_rev),
+        }
+        log_lines.append(
+            f"- Moser-Dutton rate (R = {edge_distance_angstrom:.2f} A, rho = {packing_density:.2f}): "
+            f"k_fwd = {k_md_fwd:.6e} s^-1, k_rev = {k_md_rev:.6e} s^-1"
+        )
+
+    if output_file:
+        out_dir = os.path.dirname(output_file)
+        if out_dir:
+            os.makedirs(out_dir, exist_ok=True)
+        with open(output_file, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2)
+        log_lines.append(f"- Structured results saved to: {output_file}")
+
+    return "\n".join(log_lines)
+
+
+def solve_biochemical_master_equation(
+    transition_rates: list[list[float]],
+    state_names: list[str] | None = None,
+    initial_population: list[float] | None = None,
+    absorbing_targets: list[str] | list[int] | None = None,
+    time_points: list[float] | None = None,
+    temperature_k: float = 298.15,
+    output_file: str = "master_equation_results.json",
+) -> str:
+    """Solve continuous-time biochemical master equations with cycle-affinity and quantum-yield diagnostics.
+
+    Parameters
+    ----------
+    transition_rates : list[list[float]]
+        Square N x N rate matrix K where K[i][j] (i != j) is the transition rate i -> j in s^-1.
+    state_names : list[str] | None, optional
+        Labels for the N states (defaults to ["S0", "S1", ...]).
+    initial_population : list[float] | None, optional
+        Initial state distribution vector of length N summing to 1.
+    absorbing_targets : list[str] | list[int] | None, optional
+        Optional absorbing target states (names or 0-based indices) for splitting probability & MFPT analysis.
+    time_points : list[float] | None, optional
+        Optional list of non-negative times (in s) at which to evaluate transient P(t) = exp(Q_col t) P(0).
+    temperature_k : float, optional
+        Temperature in Kelvin for reporting cycle affinities in kcal/mol (default: 298.15).
+    output_file : str, optional
+        Path to save JSON output summary (default: "master_equation_results.json"). Set empty to skip saving.
+
+    Returns
+    -------
+    str
+        Research log summarizing Wegscheider cycle audit, steady state / splitting yields, and transients.
+
+    """
+    import json
+    import math
+    import os
+    from collections import deque
+
+    import numpy as np
+    from scipy.linalg import expm
+
+    rates = np.asarray(transition_rates, dtype=np.float64)
+    if rates.ndim != 2 or rates.shape[0] != rates.shape[1] or rates.shape[0] < 2:
+        raise ValueError("transition_rates must be a square N x N matrix with N >= 2")
+    n = rates.shape[0]
+    np.fill_diagonal(rates, 0.0)
+    if np.any(rates < 0.0) or not np.all(np.isfinite(rates)):
+        raise ValueError("Off-diagonal transition rates must be finite and non-negative")
+
+    if state_names is None:
+        names = [f"S{i}" for i in range(n)]
+    else:
+        if len(state_names) != n:
+            raise ValueError("state_names length must match transition_rates dimension")
+        names = list(state_names)
+    name_to_idx = {nm: idx for idx, nm in enumerate(names)}
+
+    if initial_population is None:
+        p0 = np.zeros(n, dtype=np.float64)
+        p0[0] = 1.0
+    else:
+        p0 = np.asarray(initial_population, dtype=np.float64)
+        if p0.shape != (n,) or np.any(p0 < 0.0) or not math.isclose(float(np.sum(p0)), 1.0, rel_tol=1e-6, abs_tol=1e-6):
+            raise ValueError("initial_population must be non-negative of length N and sum to 1")
+        p0 = p0 / np.sum(p0)
+
+    # Column-stochastic continuous-time generator: dP/dt = Q_col @ P
+    out_rate = np.sum(rates, axis=1)
+    q_col = rates.T - np.diag(out_rate)
+    # Row generator Q_row = q_col.T (Q_row[i, j] = k_{i->j}, row sums zero)
+    q_row = q_col.T
+
+    # Wegscheider cycle-affinity audit on reversible pairs (k_ij > 0 and k_ji > 0)
+    adj: list[list[tuple[int, float]]] = [[] for _ in range(n)]
+    rev_edges: list[tuple[int, int, float]] = []
+    for i in range(n):
+        for j in range(i + 1, n):
+            if rates[i, j] > 0.0 and rates[j, i] > 0.0:
+                w = math.log(rates[i, j] / rates[j, i])
+                adj[i].append((j, w))
+                adj[j].append((i, -w))
+                rev_edges.append((i, j, w))
+
+    pot = np.full(n, np.nan, dtype=np.float64)
+    tree_edges: set[tuple[int, int]] = set()
+    for root in range(n):
+        if not np.isnan(pot[root]):
+            continue
+        pot[root] = 0.0
+        queue = deque([root])
+        while queue:
+            u = queue.popleft()
+            for v, w_uv in adj[u]:
+                if np.isnan(pot[v]):
+                    pot[v] = pot[u] + w_uv
+                    tree_edges.add((min(u, v), max(u, v)))
+                    queue.append(v)
+
+    cycle_affinities_kbt: list[float] = []
+    for i, j, w_ij in rev_edges:
+        if (i, j) not in tree_edges:
+            cycle_affinities_kbt.append(float(pot[i] + w_ij - pot[j]))
+    max_abs_affinity = max((abs(a) for a in cycle_affinities_kbt), default=0.0)
+    detailed_balance_holds = max_abs_affinity <= 1e-8
+    rt_kcal = 1.98720425864083e-3 * temperature_k
+
+    payload: dict[str, object] = {
+        "n_states": n,
+        "state_names": names,
+        "temperature_k": float(temperature_k),
+        "wegscheider_audit": {
+            "num_reversible_pairs": len(rev_edges),
+            "num_independent_cycles": len(cycle_affinities_kbt),
+            "cycle_affinities_kbt": cycle_affinities_kbt,
+            "max_abs_affinity_kbt": float(max_abs_affinity),
+            "max_abs_affinity_kcal_per_mol": float(max_abs_affinity * rt_kcal),
+            "detailed_balance_holds": bool(detailed_balance_holds),
+        },
+    }
+
+    log_lines = [
+        "Biochemical Master-Equation Analysis Log:",
+        "=========================================",
+        f"- Network size: {n} states ({', '.join(names)})",
+        f"- Reversible pairs: {len(rev_edges)}, independent cycles: {len(cycle_affinities_kbt)}, "
+        f"max |cycle affinity| = {max_abs_affinity:.3e} k_B T "
+        f"({'detailed balance holds' if detailed_balance_holds else 'thermodynamic cycle violation / driven'})",
+    ]
+
+    if absorbing_targets:
+        abs_indices = []
+        for item in absorbing_targets:
+            if isinstance(item, int):
+                if not (0 <= item < n):
+                    raise ValueError(f"Absorbing index out of range: {item}")
+                abs_indices.append(item)
+            elif item in name_to_idx:
+                abs_indices.append(name_to_idx[item])
+            else:
+                raise ValueError(f"Unknown absorbing target: {item}")
+        abs_set = sorted(set(abs_indices))
+        trans_idx = [i for i in range(n) if i not in abs_set]
+        if not trans_idx:
+            raise ValueError("At least one transient state is required when absorbing_targets are provided")
+        q_tt = q_row[np.ix_(trans_idx, trans_idx)]
+        q_ta = q_row[np.ix_(trans_idx, abs_set)]
+        # Splitting probabilities: Q_TT @ H = -Q_TA, MFPT: Q_TT @ tau = -1
+        splitting = np.linalg.solve(q_tt, -q_ta)
+        mfpt = np.linalg.solve(q_tt, -np.ones(len(trans_idx), dtype=np.float64))
+
+        p0_trans = p0[trans_idx]
+        p0_abs = p0[abs_set]
+        yields = p0_abs + p0_trans @ splitting
+        mean_abs_time = float(p0_trans @ mfpt)
+        payload["absorbing_analysis"] = {
+            "transient_states": [names[i] for i in trans_idx],
+            "absorbing_states": [names[i] for i in abs_set],
+            "target_quantum_yields": {names[a]: float(yields[k]) for k, a in enumerate(abs_set)},
+            "mean_first_passage_time_s": {names[t]: float(mfpt[k]) for k, t in enumerate(trans_idx)},
+            "initial_weighted_mfpt_s": mean_abs_time,
+        }
+        yield_str = ", ".join(f"{names[a]}={yields[k]:.4f}" for k, a in enumerate(abs_set))
+        log_lines.append(f"- Absorbing splitting probabilities (quantum yields): {yield_str}")
+        log_lines.append(f"- Initial-state-weighted mean time to absorption: {mean_abs_time:.6e} s")
+    else:
+        # Stationary distribution via Q_col p = 0, sum(p) = 1
+        a_sys = np.vstack([q_col[:-1, :], np.ones((1, n), dtype=np.float64)])
+        rhs = np.zeros(n, dtype=np.float64)
+        rhs[-1] = 1.0
+        p_ss = np.linalg.solve(a_sys, rhs)
+        p_ss = np.maximum(p_ss, 0.0)
+        p_ss /= np.sum(p_ss)
+
+        net_fluxes = {}
+        entropy_prod = 0.0
+        for i in range(n):
+            for j in range(i + 1, n):
+                if rates[i, j] > 0.0 or rates[j, i] > 0.0:
+                    j_ij = float(p_ss[i] * rates[i, j] - p_ss[j] * rates[j, i])
+                    net_fluxes[f"{names[i]}->{names[j]}"] = j_ij
+                    if rates[i, j] > 0.0 and rates[j, i] > 0.0 and p_ss[i] > 0.0 and p_ss[j] > 0.0:
+                        entropy_prod += j_ij * math.log((p_ss[i] * rates[i, j]) / (p_ss[j] * rates[j, i]))
+
+        eigs = np.linalg.eigvals(q_col).real
+        eigs_sorted = np.sort(eigs)[::-1]
+        spectral_gap = float(-eigs_sorted[1]) if n >= 2 else 0.0
+
+        payload["stationary_analysis"] = {
+            "stationary_distribution": {names[i]: float(p_ss[i]) for i in range(n)},
+            "net_pairwise_fluxes_s_inv": net_fluxes,
+            "entropy_production_rate_kb_per_s": float(entropy_prod),
+            "spectral_gap_s_inv": spectral_gap,
+        }
+        ss_str = ", ".join(f"{names[i]}={p_ss[i]:.4f}" for i in range(n))
+        log_lines.append(f"- Stationary distribution: {ss_str}")
+        log_lines.append(f"- Spectral relaxation gap: {spectral_gap:.6e} s^-1, EPR = {entropy_prod:.6e} k_B/s")
+
+    if time_points:
+        t_arr = [float(t) for t in time_points]
+        if any(t < 0.0 for t in t_arr):
+            raise ValueError("time_points must be non-negative")
+        trajectories = {}
+        for t in t_arr:
+            pt = expm(q_col * t) @ p0
+            trajectories[f"{t:.6g}"] = [float(val) for val in pt]
+        payload["transient_populations"] = trajectories
+        log_lines.append(f"- Transient populations P(t) computed at {len(t_arr)} time points")
+
+    if output_file:
+        out_dir = os.path.dirname(output_file)
+        if out_dir:
+            os.makedirs(out_dir, exist_ok=True)
+        with open(output_file, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2)
+        log_lines.append(f"- Structured results saved to: {output_file}")
+
+    return "\n".join(log_lines)
