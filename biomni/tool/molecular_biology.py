@@ -530,34 +530,51 @@ def pcr_simple(sequence: str, forward_primer: str, reverse_primer: str, circular
     # Get primer positions
     fwd_positions = [align["position"] for align in fwd_result]
     rev_positions = [align["position"] for align in rev_result]
-    sequence_length = len(sequence)
 
-    # Find all possible PCR products
+    # Find all possible PCR products. The forward primer and the reverse complement
+    # of the reverse primer must match the same strand: both the given strand ("+"),
+    # or both its reverse complement ("-") when the template carries the amplicon
+    # in the opposite orientation. Pairs that match different strands would extend
+    # in the same direction and cannot produce an amplicon.
     products = []
 
-    for fwd_pos in fwd_positions:
-        for rev_pos in rev_positions:
-            # Calculate product size and sequence
-            if fwd_pos < rev_pos:
+    for fwd in fwd_result:
+        for rev in rev_result:
+            if fwd["strand"] != rev["strand"]:
+                continue
+
+            if fwd["strand"] == "+":
+                start = fwd["position"]
+                end = rev["position"] + len(reverse_primer)
+                in_order = fwd["position"] < rev["position"]
+            else:
+                start = rev["position"]
+                end = fwd["position"] + len(forward_primer)
+                in_order = rev["position"] < fwd["position"]
+
+            if in_order:
                 # Standard linear product
-                size = rev_pos - fwd_pos + len(reverse_primer)
-                product = sequence[fwd_pos : rev_pos + len(reverse_primer)]
+                product = sequence[start:end]
             elif circular:
                 # Handle circular template - wrap around from end to start
-                size = sequence_length - fwd_pos + rev_pos + len(reverse_primer)
-                product = sequence[fwd_pos:] + sequence[: rev_pos + len(reverse_primer)]
+                product = sequence[start:] + sequence[:end]
             else:
                 # Skip invalid combinations for linear sequences
                 continue
 
+            if fwd["strand"] == "-":
+                # Report the product 5'->3' from the forward primer, as on the "+" strand
+                product = str(Seq(product).reverse_complement())
+
             products.append(
                 {
-                    "size": size,
-                    "forward_position": fwd_pos,
-                    "reverse_position": rev_pos,
+                    "size": len(product),
+                    "strand": fwd["strand"],
+                    "forward_position": fwd["position"],
+                    "reverse_position": rev["position"],
                     "sequence": product,
-                    "forward_mismatches": fwd_result[fwd_positions.index(fwd_pos)]["mismatches"],
-                    "reverse_mismatches": rev_result[rev_positions.index(rev_pos)]["mismatches"],
+                    "forward_mismatches": fwd["mismatches"],
+                    "reverse_mismatches": rev["mismatches"],
                 }
             )
 
@@ -584,7 +601,8 @@ def pcr_simple(sequence: str, forward_primer: str, reverse_primer: str, circular
             "- success: Boolean indicating if any PCR products were found\n"
             "- products: List of all possible PCR products, where each contains:\n"
             "  * size: Length of the PCR product in base pairs\n"
-            "  * sequence: The actual DNA sequence of the product\n"
+            "  * strand: '+' if the amplicon is on the given strand, '-' if it is on the reverse complement\n"
+            "  * sequence: The actual DNA sequence of the product, 5' to 3' starting at the forward primer\n"
             "  * forward_position: Starting position of forward primer binding\n"
             "  * reverse_position: Starting position of reverse primer binding\n"
             "  * forward_mismatches: List of mismatches in forward primer binding\n"
