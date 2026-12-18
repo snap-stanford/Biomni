@@ -130,6 +130,10 @@ class A1:
                 if key == "commercial_mode":
                     mode_text = "Commercial (licensed datasets only)" if value else "Academic (all datasets)"
                     print(f"  {key.replace('_', ' ').title()}: {mode_text}")
+                elif key == "api_key":
+                    if value != "EMPTY":
+                        masked = "*" * 8 + value[-4:] if len(value) > 8 else "***"
+                        print(f"  API Key: {masked}")
                 else:
                     print(f"  {key.replace('_', ' ').title()}: {value}")
 
