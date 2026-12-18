@@ -2624,13 +2624,16 @@ Each library is listed with its description to help you understand its functiona
 
             return wrapper
 
-    def launch_gradio_demo(self, thread_id=42, share=False, server_name="0.0.0.0", require_verification=False):
+    def launch_gradio_demo(
+        self, thread_id=42, share=False, server_name="0.0.0.0", server_port=7860, require_verification=False
+    ):
         """Launch a full-featured Gradio UI for the A1 agent (adapted from codeact_copilot).
 
         Args:
             thread_id: Thread ID for the conversation
             share: Whether to create a public shareable link
             server_name: Server name/IP to bind to (default: "0.0.0.0")
+            server_port: Port to serve on (default: 7860)
             require_verification: If True, requires access code verification
 
         Example:
@@ -2997,5 +3000,5 @@ Each library is listed with its description to help you understand its functiona
                 main_chatbot.like(like)
 
         # Launch
-        print(f"Launching Gradio demo on {server_name}:7860")
-        demo.launch(share=share, server_name=server_name)
+        print(f"Launching Gradio demo on {server_name}:{server_port}")
+        demo.launch(share=share, server_name=server_name, server_port=server_port)
