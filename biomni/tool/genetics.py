@@ -1579,10 +1579,19 @@ def analyze_protein_phylogeny(
     if tree_method.lower() == "iqtree":
         log.append("Using IQ-TREE for phylogenetic tree construction")
         try:
-            cmd = f"iqtree -s {alignment_file} -m LG -bb 1000 -pre {os.path.join(output_dir, base_name)}"
+            cmd = [
+                "iqtree",
+                "-s",
+                alignment_file,
+                "-m",
+                "LG",
+                "-bb",
+                "1000",
+                "-pre",
+                os.path.join(output_dir, base_name),
+            ]
             subprocess.run(
                 cmd,
-                shell=True,
                 check=True,
                 capture_output=True,
             )

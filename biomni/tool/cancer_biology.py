@@ -512,12 +512,13 @@ def detect_and_annotate_somatic_mutations(
     log += "## Step 3: Functional Annotation with SnpEff\n"
     annotated_vcf = f"{output_prefix}.annotated.vcf"
 
-    snpeff_cmd = ["snpEff", "-v", snpeff_database, filtered_vcf, ">", annotated_vcf]
+    snpeff_cmd = ["snpEff", "-v", snpeff_database, filtered_vcf]
 
     log += f"Running command: {' '.join(snpeff_cmd)}\n"
     try:
-        # Using shell=True because of the redirection
-        subprocess.run(" ".join(snpeff_cmd), shell=True, check=True)
+        # Redirect stdout to a file handle instead of shell=True (CWE-78)
+        with open(annotated_vcf, "w", encoding="utf-8") as out_f:
+            subprocess.run(snpeff_cmd, stdout=out_f, check=True)
         log += f"Successfully annotated variants: {annotated_vcf}\n\n"
     except subprocess.CalledProcessError as e:
         log += f"Error annotating variants: {str(e)}\n"
@@ -527,31 +528,25 @@ def detect_and_annotate_somatic_mutations(
     log += "## Step 4: Generating Summary Statistics\n"
     summary_file = f"{output_prefix}_mutation_summary.txt"
 
-    # Count total variants
-    count_cmd = f"grep -v '^#' {annotated_vcf} | wc -l"
+    # Count total variants in pure Python (no shell, CWE-78)
+    data_lines = []
     try:
-        total_variants = subprocess.check_output(count_cmd, shell=True).decode().strip()
+        with open(annotated_vcf, encoding="utf-8", errors="replace") as vcf_f:
+            data_lines = [line for line in vcf_f if not line.startswith("#")]
+        total_variants = str(len(data_lines))
         log += f"Total somatic variants detected: {total_variants}\n"
-    except subprocess.CalledProcessError as e:
+    except OSError as e:
         log += f"Error counting variants: {str(e)}\n"
 
     # Count by variant type
     log += "Variant types:\n"
     for variant_type in ["SNP", "INS", "DEL"]:
-        count_type_cmd = f"grep -v '^#' {annotated_vcf} | grep '{variant_type}' | wc -l"
-        try:
-            type_count = subprocess.check_output(count_type_cmd, shell=True).decode().strip()
-            log += f"- {variant_type}: {type_count}\n"
-        except subprocess.CalledProcessError:
-            log += f"- {variant_type}: Error counting\n"
+        type_count = str(sum(1 for line in data_lines if variant_type in line))
+        log += f"- {variant_type}: {type_count}\n"
 
     # Count high impact variants
-    high_impact_cmd = f"grep -v '^#' {annotated_vcf} | grep 'HIGH' | wc -l"
-    try:
-        high_impact = subprocess.check_output(high_impact_cmd, shell=True).decode().strip()
-        log += f"High impact variants: {high_impact}\n\n"
-    except subprocess.CalledProcessError:
-        log += "High impact variants: Error counting\n\n"
+    high_impact = str(sum(1 for line in data_lines if "HIGH" in line))
+    log += f"High impact variants: {high_impact}\n\n"
 
     # Step 5: Save summary to file
     with open(summary_file, "w") as f:
