@@ -2624,7 +2624,9 @@ Each library is listed with its description to help you understand its functiona
 
             return wrapper
 
-    def launch_gradio_demo(self, thread_id=42, share=False, server_name="0.0.0.0", server_port=7860, require_verification=False):
+    def launch_gradio_demo(
+        self, thread_id=42, share=False, server_name="0.0.0.0", server_port=7860, require_verification=False
+    ):
         """Launch a full-featured Gradio UI for the A1 agent (adapted from codeact_copilot).
 
         Args:
