@@ -118,6 +118,29 @@ mcp_servers:
 
 You will need to properly set your environment variables (e.g., `GITHUB_TOKEN`) using a `.env` file or shell exports before running the agent.
 
+### Example: Remote Server (Scigantic Dataset Catalog)
+
+`add_mcp` starts each server as a local process over stdio. To use a server that is only available over Streamable HTTP, run a stdio bridge such as [mcp-proxy](https://github.com/sparfenyuk/mcp-proxy) as the `command`.
+
+[Scigantic](https://scigantic.com) hosts a read-only MCP server for searching a catalog of more than 8,000 public scientific datasets. It needs no API key. Its tools are `search_archives`, `get_archive`, `get_schema_card`, `get_data_access`, `list_archive_files`, `get_sample_notebook`, `lookup_paper`, `search` and `fetch`. For example, `get_archive` returns a dataset's license and storage location, and `get_data_access` returns code for loading it.
+
+```yaml
+mcp_servers:
+  scigantic:
+    command: ["uvx", "mcp-proxy", "--transport", "streamablehttp", "--log-level", "WARNING", "https://api.scigantic.com/mcp/catalog"]
+    enabled: true
+```
+
+`uvx` comes with [uv](https://docs.astral.sh/uv/). `--log-level WARNING` keeps mcp-proxy from printing a log line for every HTTP request.
+
+```python
+from biomni.agent import A1
+
+agent = A1()
+agent.add_mcp(config_path="./mcp_config.yaml")
+agent.go("Find a public single-cell RNA-seq dataset on Alzheimer's disease, tell me its license and how to load it.")
+```
+
 ## Exposing Biomni Tools as MCP Server
 
 ### Using the `create_mcp_server` Method
