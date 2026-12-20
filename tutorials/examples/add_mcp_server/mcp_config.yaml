@@ -23,3 +23,11 @@ mcp_servers:
         description: "Fetch PubMed abstract"
         parameters:
           pmid: {type: str, required: true, description: "PubMed ID"}
+
+  # Scigantic public dataset catalog (remote server, no API key)
+  # add_mcp starts servers over stdio, so mcp-proxy bridges to the remote
+  # Streamable HTTP endpoint. Requires uv (https://docs.astral.sh/uv/).
+  # Set enabled to true to use it.
+  scigantic:
+    command: ["uvx", "mcp-proxy", "--transport", "streamablehttp", "--log-level", "WARNING", "https://api.scigantic.com/mcp/catalog"]
+    enabled: false
