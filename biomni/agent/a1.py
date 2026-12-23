@@ -53,6 +53,36 @@ class AgentState(TypedDict):
     next_step: str | None
 
 
+def _is_claude_model(llm) -> bool:
+    """Check whether the LLM is a Claude model, whichever provider serves it."""
+    # ChatAnthropic uses `model`, ChatBedrock `model_id` and OpenAI-compatible clients `model_name`
+    return any("claude" in str(getattr(llm, attr, "")).lower() for attr in ("model", "model_id", "model_name"))
+
+
+def _end_with_user_turn(messages: list[BaseMessage]) -> list[BaseMessage]:
+    """Return a copy of the messages in which the last turn is always a user turn.
+
+    Claude 4.6 and later reject requests that end with an assistant message ("does not support assistant
+    message prefill"), but the agent state stores observations as AIMessage. Send those as user messages.
+    """
+    result = []
+    for message in messages:
+        content = message.content
+        if (
+            isinstance(message, AIMessage)
+            and isinstance(content, str)
+            and content.startswith("<observation>")
+            and content.endswith("</observation>")
+        ):
+            message = HumanMessage(content=content)
+        result.append(message)
+
+    # A reply with only <think> is followed directly by another generate step
+    if result and isinstance(result[-1], AIMessage):
+        result.append(HumanMessage(content="Continue with either an <execute> or a <solution> tag."))
+    return result
+
+
 class A1:
     def __init__(
         self,
@@ -1386,7 +1416,8 @@ Each library is listed with its description to help you understand its functiona
             ):
                 system_prompt += "\n\nIMPORTANT FOR GPT MODELS: You MUST use XML tags <execute> or <solution> in EVERY response. Do not use markdown code blocks (```) - use <execute> tags instead."
 
-            messages = [SystemMessage(content=system_prompt)] + state["messages"]
+            history = _end_with_user_turn(state["messages"]) if _is_claude_model(self.llm) else state["messages"]
+            messages = [SystemMessage(content=system_prompt)] + history
             response = self.llm.invoke(messages)
 
             # Normalize Responses API content blocks (list of dicts) into a plain string
