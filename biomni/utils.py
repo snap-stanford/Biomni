@@ -862,6 +862,7 @@ def read_module2api():
         "physiology",
         "synthetic_biology",
         "systems_biology",
+        "spatial_biology",
         "support_tools",
         "database",
         "lab_automation",
