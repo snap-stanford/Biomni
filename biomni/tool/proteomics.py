@@ -149,7 +149,9 @@ def compute_peptide_fragment_ions(
     return {
         "peptide": seq,
         "neutral_mass_da": round(neutral_precursor, 6),
-        "precursor_mz": {f"+{z}": round((neutral_precursor + z * PROTON_MASS) / z, 6) for z in sorted(set(charges + [2]))},
+        "precursor_mz": {
+            f"+{z}": round((neutral_precursor + z * PROTON_MASS) / z, 6) for z in sorted(set(charges + [2]))
+        },
         "b_ions": b_ions,
         "y_ions": y_ions,
     }
@@ -166,8 +168,50 @@ def simulate_peptide_isotopic_envelope(
     if charge < 1 or num_peaks < 2:
         raise ValueError("charge must be >= 1 and num_peaks >= 2")
     # Exact elemental carbon/nitrogen/sulfur counts per residue
-    c_counts = {"A": 3, "R": 6, "N": 4, "D": 4, "C": 3, "E": 5, "Q": 5, "G": 2, "H": 6, "I": 6, "L": 6, "K": 6, "M": 5, "F": 9, "P": 5, "S": 3, "T": 4, "W": 11, "Y": 9, "V": 5}
-    n_counts = {"A": 1, "R": 4, "N": 2, "D": 1, "C": 1, "E": 1, "Q": 2, "G": 1, "H": 3, "I": 1, "L": 1, "K": 2, "M": 1, "F": 1, "P": 1, "S": 1, "T": 1, "W": 2, "Y": 1, "V": 1}
+    c_counts = {
+        "A": 3,
+        "R": 6,
+        "N": 4,
+        "D": 4,
+        "C": 3,
+        "E": 5,
+        "Q": 5,
+        "G": 2,
+        "H": 6,
+        "I": 6,
+        "L": 6,
+        "K": 6,
+        "M": 5,
+        "F": 9,
+        "P": 5,
+        "S": 3,
+        "T": 4,
+        "W": 11,
+        "Y": 9,
+        "V": 5,
+    }
+    n_counts = {
+        "A": 1,
+        "R": 4,
+        "N": 2,
+        "D": 1,
+        "C": 1,
+        "E": 1,
+        "Q": 2,
+        "G": 1,
+        "H": 3,
+        "I": 1,
+        "L": 1,
+        "K": 2,
+        "M": 1,
+        "F": 1,
+        "P": 1,
+        "S": 1,
+        "T": 1,
+        "W": 2,
+        "Y": 1,
+        "V": 1,
+    }
     s_counts = {"C": 1, "M": 1}
 
     n_c = sum(c_counts[a] for a in seq) + (2 * seq.count("C") if fixed_carbamidomethyl else 0)
@@ -189,7 +233,11 @@ def simulate_peptide_isotopic_envelope(
     dist = dist / max(float(np.sum(dist)), 1e-15)
     rel = dist / max(float(np.max(dist)), 1e-15)
 
-    neutral = sum(AA_MONO_MASS[a] for a in seq) + H2O_MASS + (seq.count("C") * CARBAMIDOMETHYL_C if fixed_carbamidomethyl else 0.0)
+    neutral = (
+        sum(AA_MONO_MASS[a] for a in seq)
+        + H2O_MASS
+        + (seq.count("C") * CARBAMIDOMETHYL_C if fixed_carbamidomethyl else 0.0)
+    )
     mono_mz = (neutral + charge * PROTON_MASS) / charge
     peaks = [
         {
@@ -233,7 +281,7 @@ def score_ms2_spectrum_similarity(
     matched_count = 0
     used_obs: set[int] = set()
     ppm_errors: list[float] = []
-    for r_mz, r_w in zip(ref_mz, ref_sq):
+    for r_mz, r_w in zip(ref_mz, ref_sq, strict=False):
         tol_da = r_mz * ppm_tolerance * 1e-6
         diffs = np.abs(obs_mz - r_mz)
         cand = np.where(diffs <= tol_da)[0]
@@ -268,7 +316,13 @@ def compute_target_decoy_fdr(
     """Compute target-decoy q-values using monotone Benjamini-style target-decoy competition."""
     if len(scores) != len(is_decoy) or not scores:
         raise ValueError("scores and is_decoy must be non-empty lists of equal length.")
-    df = pd.DataFrame({"orig_idx": np.arange(len(scores)), "score": np.asarray(scores, dtype=float), "is_decoy": np.asarray(is_decoy, dtype=bool)})
+    df = pd.DataFrame(
+        {
+            "orig_idx": np.arange(len(scores)),
+            "score": np.asarray(scores, dtype=float),
+            "is_decoy": np.asarray(is_decoy, dtype=bool),
+        }
+    )
     df = df.sort_values(by=["score", "is_decoy"], ascending=[not higher_is_better, True]).reset_index(drop=True)
 
     cum_decoy = np.cumsum(df["is_decoy"].to_numpy(dtype=int))
@@ -287,7 +341,9 @@ def compute_target_decoy_fdr(
         "n_targets_total": int((~df["is_decoy"]).sum()),
         "n_decoys_total": int(df["is_decoy"].sum()),
         "n_targets_accepted": int(len(accepted)),
-        "score_cutoff": round(float(accepted["score"].min() if higher_is_better else accepted["score"].max()), 6) if len(accepted) else None,
+        "score_cutoff": round(float(accepted["score"].min() if higher_is_better else accepted["score"].max()), 6)
+        if len(accepted)
+        else None,
         "q_values": [round(float(x), 6) for x in df_orig["q_value"].tolist()],
     }
 
@@ -390,7 +446,9 @@ def run_moderated_differential_proteomics(
     excess_var = max(z_var - trigamma_df, 1e-4)
     # Approximate inverse trigamma: polygamma(1, d0/2) ~ 2 / d0
     d0 = min(max(2.0 / excess_var, 1.0), 50.0)
-    s0_sq = math.exp(z_mean - float(digamma(df_res / 2.0)) + math.log(df_res / 2.0) + float(digamma(d0 / 2.0)) - math.log(d0 / 2.0))
+    s0_sq = math.exp(
+        z_mean - float(digamma(df_res / 2.0)) + math.log(df_res / 2.0) + float(digamma(d0 / 2.0)) - math.log(d0 / 2.0)
+    )
 
     s2_post = (d0 * s0_sq + df_res * s2) / (d0 + df_res)
     se_mod = np.sqrt(s2_post * (1.0 / na + 1.0 / nb))
@@ -439,11 +497,23 @@ def score_ptm_site_localization_ascore(
     mz_window_da: float = 100.0,
 ) -> dict[str, Any]:
     """Compute Beausoleil-style binomial PTM localization Ascore and posterior site probability."""
-    if n_site_determining_ions < 1 or not (0 <= n_matched_best_site <= n_site_determining_ions) or not (0 <= n_matched_runner_up <= n_site_determining_ions):
+    if (
+        n_site_determining_ions < 1
+        or not (0 <= n_matched_best_site <= n_site_determining_ions)
+        or not (0 <= n_matched_runner_up <= n_site_determining_ions)
+    ):
         raise ValueError("Invalid site-determining ion counts.")
     p_rand = min(max(peak_depth / mz_window_da, 1e-6), 0.5)
-    p1 = float(stats.binom.sf(n_matched_best_site - 1, n_site_determining_ions, p_rand)) if n_matched_best_site > 0 else 1.0
-    p2 = float(stats.binom.sf(n_matched_runner_up - 1, n_site_determining_ions, p_rand)) if n_matched_runner_up > 0 else 1.0
+    p1 = (
+        float(stats.binom.sf(n_matched_best_site - 1, n_site_determining_ions, p_rand))
+        if n_matched_best_site > 0
+        else 1.0
+    )
+    p2 = (
+        float(stats.binom.sf(n_matched_runner_up - 1, n_site_determining_ions, p_rand))
+        if n_matched_runner_up > 0
+        else 1.0
+    )
     s1 = -10.0 * math.log10(max(p1, 1e-300))
     s2 = -10.0 * math.log10(max(p2, 1e-300))
     ascore = s1 - s2
@@ -494,9 +564,26 @@ def predict_peptide_retention_index(
     """Estimate reversed-phase C18 HPLC retention index via Krokhin-style hydrophobic residue weights and N/C-term effects."""
     # Empirically ordered C18 RP hydrophobicity weights (unitless SSRCalc-like scale)
     rc_weights = {
-        "W": 11.0, "F": 10.5, "L": 9.6, "I": 8.4, "M": 5.8, "V": 5.0, "Y": 4.0,
-        "P": 2.1, "C": 1.8, "A": 0.8, "T": 0.4, "E": 0.0, "G": -0.2, "S": -0.3,
-        "Q": -0.9, "D": -1.2, "N": -1.4, "H": -2.2, "R": -2.6, "K": -3.1,
+        "W": 11.0,
+        "F": 10.5,
+        "L": 9.6,
+        "I": 8.4,
+        "M": 5.8,
+        "V": 5.0,
+        "Y": 4.0,
+        "P": 2.1,
+        "C": 1.8,
+        "A": 0.8,
+        "T": 0.4,
+        "E": 0.0,
+        "G": -0.2,
+        "S": -0.3,
+        "Q": -0.9,
+        "D": -1.2,
+        "N": -1.4,
+        "H": -2.2,
+        "R": -2.6,
+        "K": -3.1,
     }
     rows = []
     for p_raw in peptides:
@@ -535,10 +622,26 @@ def evaluate_dia_window_isolation_scheme(
         hi = min(mz_max, float(edges[i + 1]) + overlap_da / 2.0)
         cnt = int(np.sum((vals >= edges[i]) & (vals < edges[i + 1] if i < num_windows - 1 else vals <= edges[i + 1])))
         var_counts.append(cnt)
-        var_windows.append({"window": i + 1, "mz_start": round(lo, 3), "mz_end": round(hi, 3), "width_da": round(hi - lo, 3), "precursor_count": cnt})
+        var_windows.append(
+            {
+                "window": i + 1,
+                "mz_start": round(lo, 3),
+                "mz_end": round(hi, 3),
+                "width_da": round(hi - lo, 3),
+                "precursor_count": cnt,
+            }
+        )
 
     fixed_edges = np.linspace(mz_min, mz_max, num_windows + 1)
-    fixed_counts = [int(np.sum((vals >= fixed_edges[i]) & (vals < fixed_edges[i + 1] if i < num_windows - 1 else vals <= fixed_edges[i + 1]))) for i in range(num_windows)]
+    fixed_counts = [
+        int(
+            np.sum(
+                (vals >= fixed_edges[i])
+                & (vals < fixed_edges[i + 1] if i < num_windows - 1 else vals <= fixed_edges[i + 1])
+            )
+        )
+        for i in range(num_windows)
+    ]
 
     return {
         "num_windows": num_windows,

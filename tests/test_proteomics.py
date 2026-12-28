@@ -33,7 +33,9 @@ def test_tool_descriptions_match_functions():
 
 def test_digest_protein_trypsin_proline_rule():
     # K followed by P must NOT cleave in trypsin
-    res = prot.digest_protein_in_silico("MPEPTIDEKPSEQVENCEKFINALPEPTIDER", enzyme="trypsin", max_missed_cleavages=1, min_length=6)
+    res = prot.digest_protein_in_silico(
+        "MPEPTIDEKPSEQVENCEKFINALPEPTIDER", enzyme="trypsin", max_missed_cleavages=1, min_length=6
+    )
     peps = {p["peptide"] for p in res["peptides"]}
     assert "MPEPTIDEKPSEQVENCEK" in peps
     assert "FINALPEPTIDER" in peps
@@ -85,12 +87,14 @@ def test_maxlfq_recovers_known_sample_loading_shifts():
 
 def test_tmt_isotope_deconvolution_recovers_true_channels():
     true_sig = np.array([[100.0, 200.0, 150.0, 300.0], [50.0, 400.0, 80.0, 120.0]])
-    imp = np.array([
-        [0.93, 0.02, 0.00, 0.00],
-        [0.06, 0.91, 0.03, 0.00],
-        [0.01, 0.06, 0.92, 0.03],
-        [0.00, 0.01, 0.05, 0.97],
-    ])
+    imp = np.array(
+        [
+            [0.93, 0.02, 0.00, 0.00],
+            [0.06, 0.91, 0.03, 0.00],
+            [0.01, 0.06, 0.92, 0.03],
+            [0.00, 0.01, 0.05, 0.97],
+        ]
+    )
     obs = true_sig @ imp.T
     res = prot.deconvolve_tmt_reporter_isotopes(obs.tolist(), imp.tolist())
     corr = np.array(res["corrected_channels"])
@@ -116,7 +120,9 @@ def test_ptm_ascore_confident_vs_ambiguous():
 
 
 def test_sequence_coverage_and_proteotypic():
-    res = prot.compute_protein_sequence_coverage("MPEPTIDESEQVENCEK", ["PEPTIDE", "SEQVENCE"], {"P1": "MPEPTIDESEQVENCEK", "P2": "AAAASEQVENCEBBBB"})
+    res = prot.compute_protein_sequence_coverage(
+        "MPEPTIDESEQVENCEK", ["PEPTIDE", "SEQVENCE"], {"P1": "MPEPTIDESEQVENCEK", "P2": "AAAASEQVENCEBBBB"}
+    )
     assert res["covered_residues"] == 15
     by_pep = {p["peptide"]: p for p in res["peptides"]}
     assert by_pep["PEPTIDE"]["proteotypic"] is True
