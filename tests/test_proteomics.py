@@ -33,9 +33,9 @@ def test_tool_descriptions_match_functions():
 
 def test_digest_protein_trypsin_proline_rule():
     # K followed by P must NOT cleave in trypsin
-    res = prot.digest_protein_in_silico("MPEPTIDEKPSEQUENCEKFINALPEPTIDER", enzyme="trypsin", max_missed_cleavages=1, min_length=6)
+    res = prot.digest_protein_in_silico("MPEPTIDEKPSEQVENCEKFINALPEPTIDER", enzyme="trypsin", max_missed_cleavages=1, min_length=6)
     peps = {p["peptide"] for p in res["peptides"]}
-    assert "MPEPTIDEKPSEQUENCEK" in peps
+    assert "MPEPTIDEKPSEQVENCEK" in peps
     assert "FINALPEPTIDER" in peps
     assert res["n_peptides"] >= 3
 
@@ -116,11 +116,11 @@ def test_ptm_ascore_confident_vs_ambiguous():
 
 
 def test_sequence_coverage_and_proteotypic():
-    res = prot.compute_protein_sequence_coverage("MPEPTIDESEQUENCEK", ["PEPTIDE", "SEQUENCE"], {"P1": "MPEPTIDESEQUENCEK", "P2": "AAAASEQUENCEBBBB"})
+    res = prot.compute_protein_sequence_coverage("MPEPTIDESEQVENCEK", ["PEPTIDE", "SEQVENCE"], {"P1": "MPEPTIDESEQVENCEK", "P2": "AAAASEQVENCEBBBB"})
     assert res["covered_residues"] == 15
     by_pep = {p["peptide"]: p for p in res["peptides"]}
     assert by_pep["PEPTIDE"]["proteotypic"] is True
-    assert by_pep["SEQUENCE"]["proteotypic"] is False
+    assert by_pep["SEQVENCE"]["proteotypic"] is False
 
 
 def test_retention_index_and_dia_windows():
