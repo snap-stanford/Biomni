@@ -126,7 +126,9 @@ def test_pqn_normalization_recovers_dilution_factors(tmp_path):
     dilutions = [1.0, 2.0, 0.5, 4.0]
     mat = {f"M{j}": [float(base[j] * d) for d in dilutions] for j in range(len(base))}
     csv_path = tmp_path / "norm.csv"
-    out = metabolomics.normalize_metabolomics_abundances(mat, method="pqn", log_transform=False, output_csv=str(csv_path))
+    out = metabolomics.normalize_metabolomics_abundances(
+        mat, method="pqn", log_transform=False, output_csv=str(csv_path)
+    )
     assert "Median feature CV after PQN normalization: 0.0000" in out
     assert csv_path.exists()
 
@@ -221,11 +223,8 @@ def test_kendrick_mass_defect_homologous_invariance():
 def test_diagnose_batch_effects_detects_strong_batch_shift():
     rng = np.random.default_rng(11)
     batches = ["B1"] * 6 + ["B2"] * 6
-    bio = (["A", "B"] * 6)
-    mat = {
-        f"Met{k}": np.concatenate([rng.normal(100, 5, 6), rng.normal(800, 20, 6)]).tolist()
-        for k in range(8)
-    }
+    bio = ["A", "B"] * 6
+    mat = {f"Met{k}": np.concatenate([rng.normal(100, 5, 6), rng.normal(800, 20, 6)]).tolist() for k in range(8)}
     out = metabolomics.diagnose_metabolomics_batch_effects(mat, batches, bio)
     assert "SEVERE" in out
     assert "Biology Eta2" in out

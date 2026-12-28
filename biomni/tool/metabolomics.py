@@ -250,17 +250,19 @@ def annotate_ms1_adducts_and_formulas(
             if abs(ppm_err) <= ppm_tolerance:
                 iso_err = abs(observed_m1_ratio - pred_m1) if observed_m1_ratio is not None else 0.0
                 score = abs(ppm_err) + (iso_err * 100.0 if observed_m1_ratio is not None else 0.0)
-                hits.append({
-                    "id": cid,
-                    "name": name,
-                    "formula": formula,
-                    "adduct": adduct_name,
-                    "theo_mz": theo_mz,
-                    "ppm_err": ppm_err,
-                    "pred_m1": pred_m1,
-                    "iso_err": iso_err,
-                    "score": score,
-                })
+                hits.append(
+                    {
+                        "id": cid,
+                        "name": name,
+                        "formula": formula,
+                        "adduct": adduct_name,
+                        "theo_mz": theo_mz,
+                        "ppm_err": ppm_err,
+                        "pred_m1": pred_m1,
+                        "iso_err": iso_err,
+                        "score": score,
+                    }
+                )
 
     hits.sort(key=lambda h: (h["score"], abs(h["ppm_err"])))
 
@@ -518,15 +520,17 @@ def integrate_chromatographic_peaks(
                     r_half = rt[k + 1] - frac * (rt[k + 1] - rt[k])
                     break
             fwhm = max(0.0, float(r_half - l_half))
-            peaks.append({
-                "apex_rt": float(rt[i]),
-                "rt_start": float(rt[left]),
-                "rt_end": float(rt[right]),
-                "height": height,
-                "area": area,
-                "fwhm": fwhm,
-                "snr": snr,
-            })
+            peaks.append(
+                {
+                    "apex_rt": float(rt[i]),
+                    "rt_start": float(rt[left]),
+                    "rt_end": float(rt[right]),
+                    "height": height,
+                    "area": area,
+                    "fwhm": fwhm,
+                    "snr": snr,
+                }
+            )
 
     peaks.sort(key=lambda p: p["area"], reverse=True)
     lines = [
@@ -842,12 +846,14 @@ def run_univariate_metabolite_volcano(
         t_stat, p_val = stats.ttest_ind(np.log2(x_case + 1.0), np.log2(x_ctrl + 1.0), equal_var=False)
         if np.isnan(p_val):
             p_val = 1.0
-        rows.append({
-            "metabolite": feat,
-            "log2fc": float(log2fc),
-            "t_stat": float(0.0 if np.isnan(t_stat) else t_stat),
-            "p_value": float(p_val),
-        })
+        rows.append(
+            {
+                "metabolite": feat,
+                "log2fc": float(log2fc),
+                "t_stat": float(0.0 if np.isnan(t_stat) else t_stat),
+                "p_value": float(p_val),
+            }
+        )
 
     res = pd.DataFrame(rows)
     # Benjamini-Hochberg step-up FDR
@@ -1038,16 +1044,18 @@ def run_metabolic_pathway_enrichment(
             impact = sum(w_map.get(m, 0.0) for m in hits) / max(total_w, 1e-12)
         else:
             impact = k / K
-        rows.append({
-            "pathway": pname,
-            "hits": k,
-            "pathway_size": K,
-            "expected": expected,
-            "fold_enrichment": fold_enrich,
-            "impact": impact,
-            "p_value": pval,
-            "matched_list": hits,
-        })
+        rows.append(
+            {
+                "pathway": pname,
+                "hits": k,
+                "pathway_size": K,
+                "expected": expected,
+                "fold_enrichment": fold_enrich,
+                "impact": impact,
+                "p_value": pval,
+                "matched_list": hits,
+            }
+        )
 
     if not rows:
         return "# Metabolic Pathway Enrichment\nNo pathway members overlapped with the background universe."
@@ -1286,6 +1294,10 @@ def diagnose_metabolomics_batch_effects(
             row_str += f" | {bio_eta:.3f} (p={bio_p:.3e})"
         lines.append(row_str)
 
-    severity = "SEVERE (batch correction strongly recommended)" if (batch_sil > 0.25 or pc1_batch_p < 0.01) else "MILD/ACCEPTABLE"
+    severity = (
+        "SEVERE (batch correction strongly recommended)"
+        if (batch_sil > 0.25 or pc1_batch_p < 0.01)
+        else "MILD/ACCEPTABLE"
+    )
     lines.append(f"\nDiagnosis: {severity}")
     return "\n".join(lines)
