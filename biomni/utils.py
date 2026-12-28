@@ -860,6 +860,7 @@ def read_module2api():
         "pathology",
         "pharmacology",
         "physiology",
+        "proteomics",
         "synthetic_biology",
         "systems_biology",
         "support_tools",
