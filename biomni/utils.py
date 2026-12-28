@@ -850,6 +850,7 @@ def read_module2api():
         "bioengineering",
         "biophysics",
         "glycoengineering",
+        "metabolomics",
         "cancer_biology",
         "cell_biology",
         "molecular_biology",
