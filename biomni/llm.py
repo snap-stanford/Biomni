@@ -6,7 +6,9 @@ from langchain_core.language_models.chat_models import BaseChatModel
 if TYPE_CHECKING:
     from biomni.config import BiomniConfig
 
-SourceType = Literal["OpenAI", "AzureOpenAI", "Anthropic", "Ollama", "Gemini", "Bedrock", "Groq", "Custom"]
+SourceType = Literal[
+    "OpenAI", "AzureOpenAI", "Anthropic", "Ollama", "Gemini", "Bedrock", "Groq", "TrustedRouter", "Custom"
+]
 ALLOWED_SOURCES: set[str] = set(SourceType.__args__)
 
 
@@ -21,12 +23,12 @@ def get_llm(
 ) -> BaseChatModel:
     """
     Get a language model instance based on the specified model name and source.
-    This function supports models from OpenAI, Azure OpenAI, Anthropic, Ollama, Gemini, Bedrock, and custom model serving.
+    This function supports models from OpenAI, Azure OpenAI, Anthropic, Ollama, Gemini, Bedrock, TrustedRouter, and custom model serving.
     Args:
         model (str): The model name to use
         temperature (float): Temperature setting for generation
         stop_sequences (list): Sequences that will stop generation
-        source (str): Source provider: "OpenAI", "AzureOpenAI", "Anthropic", "Ollama", "Gemini", "Bedrock", or "Custom"
+        source (str): Source provider: "OpenAI", "AzureOpenAI", "Anthropic", "Ollama", "Gemini", "Bedrock", "TrustedRouter", or "Custom"
                       If None, will attempt to auto-detect from model name
         base_url (str): The base URL for custom model serving (e.g., "http://localhost:8000/v1"), default is None
         api_key (str): The API key for the custom llm
@@ -58,7 +60,9 @@ def get_llm(
         if env_source in ALLOWED_SOURCES:
             source = env_source
         else:
-            if model[:7] == "claude-":
+            if model.startswith("trustedrouter/"):
+                source = "TrustedRouter"
+            elif model[:7] == "claude-":
                 source = "Anthropic"
             elif model[:7] == "gpt-oss":
                 source = "Ollama"
@@ -224,6 +228,29 @@ def get_llm(
             stop_sequences=stop_sequences,
         )
 
+    elif source == "TrustedRouter":
+        try:
+            from langchain_openai import ChatOpenAI
+        except ImportError:
+            raise ImportError(  # noqa: B904
+                "langchain-openai package is required for TrustedRouter models. Install with: pip install langchain-openai"
+            )
+        # Checked here because ChatOpenAI falls back to OPENAI_API_KEY when api_key is None.
+        trustedrouter_api_key = os.getenv("TRUSTEDROUTER_API_KEY")
+        if not trustedrouter_api_key:
+            raise ValueError("TRUSTEDROUTER_API_KEY must be set to use TrustedRouter models")
+        # "trustedrouter/<vendor>/<model>" selects this source; the API expects "<vendor>/<model>".
+        # TrustedRouter's own routes, such as "trustedrouter/confidential", are sent as written.
+        upstream = model.removeprefix("trustedrouter/")
+        return ChatOpenAI(
+            model=upstream if "/" in upstream else f"trustedrouter/{upstream}",
+            temperature=temperature,
+            api_key=trustedrouter_api_key,
+            base_url="https://api.trustedrouter.com/v1",
+            default_headers={"X-Title": "Biomni"},
+            stop_sequences=stop_sequences,
+        )
+
     elif source == "Ollama":
         try:
             from langchain_ollama import ChatOllama
@@ -271,5 +298,5 @@ def get_llm(
 
     else:
         raise ValueError(
-            f"Invalid source: {source}. Valid options are 'OpenAI', 'AzureOpenAI', 'Anthropic', 'Gemini', 'Groq', 'Bedrock', or 'Ollama'"
+            f"Invalid source: {source}. Valid options are 'OpenAI', 'AzureOpenAI', 'Anthropic', 'Gemini', 'Groq', 'Bedrock', 'TrustedRouter', or 'Ollama'"
         )

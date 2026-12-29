@@ -71,7 +71,7 @@ class A1:
         Args:
             path: Path to the data
             llm: LLM to use for the agent
-            source (str): Source provider: "OpenAI", "AzureOpenAI", "Anthropic", "Ollama", "Gemini", "Bedrock", or "Custom"
+            source (str): Source provider: "OpenAI", "AzureOpenAI", "Anthropic", "Ollama", "Gemini", "Bedrock", "TrustedRouter", or "Custom"
             use_tool_retriever: If True, use a tool retriever
             timeout_seconds: Timeout for code execution in seconds
             base_url: Base URL for custom model serving (e.g., "http://localhost:8000/v1")
