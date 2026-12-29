@@ -73,6 +73,20 @@ default_config.llm = "claude-3-5-haiku-20241022"
 agent = A1(llm="claude-3-5-sonnet-20241022")
 ```
 
+### TrustedRouter
+
+[TrustedRouter](https://trustedrouter.com) serves many model families through one OpenAI-compatible API. Set `TRUSTEDROUTER_API_KEY` and put `trustedrouter/` in front of any model id from its [model list](https://trustedrouter.com/models):
+
+```python
+default_config.llm = "trustedrouter/z-ai/glm-5.3"
+```
+
+For unpublished sequences, targets or other sensitive research, `trustedrouter/confidential` only uses routes with attested provider compute, provider-side encryption and zero data retention:
+
+```python
+default_config.llm = "trustedrouter/confidential"
+```
+
 ### Custom/Local Models
 
 ```python
@@ -92,6 +106,7 @@ ANTHROPIC_API_KEY=your_key
 OPENAI_API_KEY=your_key
 GEMINI_API_KEY=your_key
 GROQ_API_KEY=your_key
+TRUSTEDROUTER_API_KEY=your_key
 AWS_BEARER_TOKEN_BEDROCK=your_key
 AWS_REGION=us-east-1
 
