@@ -599,27 +599,30 @@ def pcr_simple(sequence: str, forward_primer: str, reverse_primer: str, circular
     }
 
 
-def digest_sequence(dna_sequence: str, enzyme_names: list[str], is_circular: bool = True) -> dict:
-    """Simulates restriction enzyme digestion using Biopython's catalyze method and returns the resulting DNA fragments.
+def digest_sequence(dna_sequence: str, enzyme_names: str | list[str], is_circular: bool = True) -> dict:
+    """Simulates restriction enzyme digestion using Biopython's restriction analysis and returns the resulting DNA fragments.
 
     Args:
-        enzyme_names (str | list): Name of the restriction enzyme or list of enzyme names
         dna_sequence (str): Input DNA sequence
+        enzyme_names (str | list): Name of the restriction enzyme or list of enzyme names
         is_circular (bool): Whether the DNA sequence is circular (True) or linear (False)
 
     Returns:
         Dict: Dictionary containing the digestion fragments and their properties including positions
 
     """
+    if isinstance(enzyme_names, str):
+        enzyme_names = [enzyme_names]
+
     # Convert sequence to Biopython Seq object
     seq = Seq(dna_sequence)
     seq_length = len(seq)
 
-    # Get all cut positions for all enzymes
+    # Get all cut positions for all enzymes (convert Biopython's 1-based positions to 0-based)
     all_cut_positions = []
     for enzyme_name in enzyme_names:
         enzyme_obj = getattr(Restriction, enzyme_name)
-        cut_sites = enzyme_obj.search(seq, linear=not is_circular)
+        cut_sites = [pos - 1 for pos in enzyme_obj.search(seq, linear=not is_circular)]
         all_cut_positions.extend(cut_sites)
 
     # Sort cut positions and remove duplicates
@@ -699,7 +702,7 @@ def digest_sequence(dna_sequence: str, enzyme_names: list[str], is_circular: boo
             "- digestion_info: Overview of digestion results\n"
             "  * enzymes_used: List of restriction enzymes used\n"
             "  * number_of_fragments: Total number of fragments produced\n"
-            "  * cut_positions: List of all cut positions in sequence\n"
+            "  * cut_positions: List of all cut positions in sequence (0-based)\n"
             "- fragments: List of all fragments produced, where each contains:\n"
             "  * fragment: The DNA sequence of the fragment\n"
             "  * length: Length of the fragment in base pairs\n"
@@ -775,7 +778,7 @@ def find_restriction_sites(dna_sequence: str, enzymes: list[str], is_circular: b
                     "overhang": enzyme.ovhg,
                     "overhang_type": "sticky" if enzyme.ovhg != 0 else "blunt",
                 },
-                "sites": sorted(positions),  # Sort positions for better readability
+                "sites": sorted(pos - 1 for pos in positions),  # Convert Biopython's 1-based positions to 0-based
             }
 
             results["restriction_sites"][str(enzyme)] = enzyme_info
@@ -804,7 +807,7 @@ def find_restriction_enzymes(sequence: str, is_circular: bool = False) -> dict[s
     analysis = Restriction.CommOnly.search(seq, linear=not is_circular)
 
     # Keep only enzymes that have sites
-    sites = {str(enzyme): list(positions) for enzyme, positions in analysis.items() if positions}
+    sites = {str(enzyme): sorted(pos - 1 for pos in positions) for enzyme, positions in analysis.items() if positions}
 
     return {
         "explanation": (
@@ -812,7 +815,7 @@ def find_restriction_enzymes(sequence: str, is_circular: bool = False) -> dict[s
             "- enzyme_sites: Dictionary where keys are enzyme names and values are:\n"
             "  * List of cut positions in the sequence (0-based)\n"
             "  * Empty list means enzyme has no recognition sites\n"
-            "  * Positions indicate where the enzyme's recognition sequence begins\n"
+            "  * Positions indicate where the enzyme cleaves (first base after the 5' cut site)\n"
             "  * For circular sequences, positions wrap around the sequence end"
         ),
         "enzyme_sites": sites,
